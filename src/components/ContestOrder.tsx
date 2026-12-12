@@ -14,7 +14,7 @@ interface ContestOrderProps {
 
 export function ContestOrder({ eventId, onNavigate }: ContestOrderProps) {
   const sync = useScoreboardSync();
-  const { getEvent, drawings, startMatch, updateMatchScore, finishMatch, disqualifyMatch, resetMatch, calculateTournamentWinners } = useTournament();
+  const { getEvent, drawings, startMatch, updateMatchScore, finishMatch, resetMatch, calculateTournamentWinners } = useTournament();
   const event = getEvent(eventId);
   const [filter, setFilter] = useState('all');
   const [connected, setConnected] = useState(false);
@@ -76,15 +76,6 @@ export function ContestOrder({ eventId, onNavigate }: ContestOrderProps) {
     if (!window.confirm(`Selesaikan pertandingan dengan ${label}? Skor ${match.scores?.blue ?? 0}–${match.scores?.green ?? 0}.`)) return;
     return run(async () => { finishMatch(match.id, winner); await publish({ ...match, status: 'finished', winner }); });
   };
-  const disqualify = (match: Match, side: 'blue' | 'green') => {
-    const athlete = match[side];
-    const opponent = match[side === 'blue' ? 'green' : 'blue'];
-    if (!athlete || !opponent) return;
-    const system = eventDrawings.find(d => d.category === match.category)?.system;
-    if (!window.confirm(`Diskualifikasi ${athlete.name} karena berat badan melebihi batas? ${opponent.name} akan dinyatakan menang${system === 'elimination' ? ' dan maju ke babak berikutnya' : ''}.`)) return;
-    try { disqualifyMatch(match.id, side); setNotice(`${athlete.name} didiskualifikasi. ${opponent.name} dinyatakan menang dan bagan diperbarui.`); setError(''); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Diskualifikasi gagal dicatat.'); }
-  };
   const importScore = (match: Match) => run(async () => {
     if (!connected) throw new Error('Firebase belum terhubung.');
     const snapshot = await get(ref(db, `liveMatches/${eventId}/${match.tatami ?? 1}`)); const remote = snapshot.val();
@@ -126,10 +117,6 @@ export function ContestOrder({ eventId, onNavigate }: ContestOrderProps) {
       {match.status === 'finished' && !match.isBye && <p className="mt-3 text-gray-700">{match.resultReason === 'disqualification' ? `Diskualifikasi: ${match.blue?.id === match.disqualifiedAthleteId ? match.blue?.name : match.green?.name}. ${match.winner && match.winner !== 'draw' ? `${match[match.winner]?.name} menang${drawing.system === 'elimination' ? ' dan maju ke babak berikutnya' : ''}.` : ''}` : match.winner === 'draw' ? 'Hasil seri' : match.winner ? `Pemenang: ${match[match.winner]?.name}` : 'Hasil lama belum memiliki pemenang. Reset lalu catat ulang hasil.'}</p>}
       <div className="flex flex-wrap gap-2 mt-2 print:hidden">
         {match.status === 'pending' && !match.scoreboardPrepared && <button disabled={busy || occupied || athleteBusy(match) || !match.blue || !match.green || !!(sync?.syncEnabled && (!sync.connected || sync.activeSessions[`${eventId}:${tatami}`] || sync.legacySessions[`${eventId}:${tatami}`]))} onClick={() => start(match)} className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg disabled:opacity-50"><Play size={14} /> {sync?.syncEnabled ? 'Siapkan di scoreboard' : 'Mulai pertandingan'}</button>}
-        {match.status === 'pending' && !match.scoreboardPrepared && match.blue && match.green && <>
-          <button disabled={busy} onClick={() => disqualify(match, 'blue')} className="px-3 py-1.5 text-sm border border-red-300 text-red-700 rounded-lg disabled:opacity-50">Diskualifikasi {match.blue.name}</button>
-          <button disabled={busy} onClick={() => disqualify(match, 'green')} className="px-3 py-1.5 text-sm border border-red-300 text-red-700 rounded-lg disabled:opacity-50">Diskualifikasi {match.green.name}</button>
-        </>}
         {match.scoreboardPrepared && <p className="km-match-notice text-blue-700">Hasil ditentukan di scoreboard; laga berikutnya disiapkan otomatis.</p>}
         {match.status === 'live' && !match.scoreboardPrepared && <>
           <button disabled={busy} onClick={() => finish(match, 'blue')} className="px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg disabled:opacity-50">Biru menang</button>

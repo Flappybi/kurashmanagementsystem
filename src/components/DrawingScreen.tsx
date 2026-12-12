@@ -13,7 +13,7 @@ interface DrawingScreenProps {
 
 
 export function DrawingScreen({ eventId, category, onNavigate }: DrawingScreenProps) {
-  const { getEvent, getAthletesByCategory, getDrawing, updateDrawing, deleteDrawing } = useTournament();
+  const { getEvent, getAthletesByCategory, getDrawing, updateDrawing, deleteDrawing, disqualifyMatch } = useTournament();
   const event = getEvent(eventId);
   const athletes = getAthletesByCategory(eventId, category);
   const existingDrawing = getDrawing(eventId, category);
@@ -21,6 +21,7 @@ export function DrawingScreen({ eventId, category, onNavigate }: DrawingScreenPr
   const drawing = existingDrawing?.matches.length ? existingDrawing : null;
   const [separateClubs, setSeparateClubs] = useState(true);
   const [autoAssignColors, setAutoAssignColors] = useState(true);
+  const [disqualificationNotice, setDisqualificationNotice] = useState('');
   const bracketRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -61,6 +62,19 @@ export function DrawingScreen({ eventId, category, onNavigate }: DrawingScreenPr
 
   const handleDownloadBracket = () => {
     window.print();
+  };
+
+  const handleDisqualification = (match: Match, side: 'blue' | 'green') => {
+    const athlete = match[side];
+    const opponent = match[side === 'blue' ? 'green' : 'blue'];
+    if (!athlete || !opponent) return;
+    if (!window.confirm(`Diskualifikasi ${athlete.name} karena berat badan melebihi batas? ${opponent.name} akan dinyatakan menang${drawing?.system === 'elimination' ? ' dan maju ke babak berikutnya' : ''}.`)) return;
+    try {
+      disqualifyMatch(match.id, side);
+      setDisqualificationNotice(`${athlete.name} didiskualifikasi. ${opponent.name} dinyatakan menang dan bagan diperbarui.`);
+    } catch (e) {
+      alert(e instanceof Error ? e.message : 'Diskualifikasi gagal dicatat.');
+    }
   };
 
   // Build bracket structure for traditional paper-style layout
@@ -186,6 +200,20 @@ export function DrawingScreen({ eventId, category, onNavigate }: DrawingScreenPr
             </>
           )}
         </div>
+
+        {disqualificationNotice && <p role="status" className="mb-4 p-3 bg-blue-50 text-blue-800 rounded-lg print:hidden">{disqualificationNotice}</p>}
+
+        {drawing && drawing.matches.some(match => match.status === 'pending' && !match.isBye && match.blue && match.green) && <section className="mb-8 border rounded-lg p-4 print:hidden">
+          <h2 className="text-lg font-semibold mb-2">Diskualifikasi</h2>
+          <p className="text-sm text-gray-600 mb-3">Pilih atlet pada laga yang belum dimulai. Lawannya akan dinyatakan menang.</p>
+          <div className="space-y-2">
+            {drawing.matches.filter(match => match.status === 'pending' && !match.isBye && match.blue && match.green).map(match => <div key={match.id} className="flex flex-wrap items-center gap-2 border-b last:border-0 py-2">
+              <span className="mr-auto text-sm text-gray-700">{match.round}: {match.blue!.name} vs {match.green!.name}</span>
+              <button onClick={() => handleDisqualification(match, 'blue')} className="px-3 py-1.5 text-sm border border-red-300 text-red-700 rounded-lg">Diskualifikasi {match.blue!.name}</button>
+              <button onClick={() => handleDisqualification(match, 'green')} className="px-3 py-1.5 text-sm border border-red-300 text-red-700 rounded-lg">Diskualifikasi {match.green!.name}</button>
+            </div>)}
+          </div>
+        </section>}
 
         {drawing && drawing.matches.length > 0 && (
           <div>
