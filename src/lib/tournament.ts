@@ -44,7 +44,9 @@ export function generateDrawing(eventId: string, category: string, athletes: Ath
   for (let i = shuffled.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1)); [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
-  const system = athletes.length < 6 ? 'round-robin' : 'elimination';
+  // A two-athlete class has a single championship bout, so represent it as a
+  // final in the elimination bracket. Three to five athletes remain round-robin.
+  const system = athletes.length === 2 || athletes.length >= 6 ? 'elimination' : 'round-robin';
   const revision = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   const matches: Match[] = [];
   const make = (round: string, blue: Athlete | null, green: Athlete | null, sourceMatchIds?: [string, string]): Match => {
@@ -68,16 +70,46 @@ export function generateDrawing(eventId: string, category: string, athletes: Ath
     const size = 2 ** Math.ceil(Math.log2(shuffled.length));
     const byes = size - shuffled.length;
     const pairs: Array<[Athlete | null, Athlete | null]> = [];
-    const remaining = [...shuffled];
-    // Spread BYEs so there is never an empty-versus-empty match.
-    for (let i = 0; i < size / 2; i++) {
-      const blue = remaining.shift()!;
-      let green: Athlete | null = null;
-      if (i >= byes) {
-        const different = separateClubs ? remaining.findIndex(a => a.club.trim().toLowerCase() !== blue.club.trim().toLowerCase()) : 0;
-        green = remaining.splice(Math.max(0, different), 1)[0];
+    const clubKey = (athlete: Athlete) => athlete.club.trim().toLocaleLowerCase();
+    if (separateClubs && shuffled.length > 2) {
+      // Deal athletes from each club across the upper and lower halves first.
+      // This makes athletes from the same club meet as late as the bracket allows.
+      const clubs = new Map<string, Athlete[]>();
+      for (const athlete of shuffled) clubs.set(clubKey(athlete), [...(clubs.get(clubKey(athlete)) ?? []), athlete]);
+      const halves: [Athlete[], Athlete[]] = [[], []];
+      let preferredHalf = 0;
+      for (const group of clubs.values()) for (const athlete of group) {
+        const half = halves[0].length < halves[1].length ? 0 : halves[1].length < halves[0].length ? 1 : preferredHalf;
+        halves[half].push(athlete);
+        preferredHalf = 1 - half;
       }
-      pairs.push(autoAssignColors && i % 2 ? [green, blue] : [blue, green]);
+      for (const half of halves) {
+        const remaining = [...half];
+        const halfPairs: Array<[Athlete | null, Athlete | null]> = Array.from({ length: size / 4 }, () => [null, null]);
+        // Place one athlete in each first-round slot before filling opponents,
+        // so uneven fields produce BYEs instead of empty-versus-empty matches.
+        for (const pair of halfPairs) pair[0] = remaining.shift() ?? null;
+        for (const pair of halfPairs) {
+          if (!remaining.length) break;
+          const different = pair[0] ? remaining.findIndex(a => clubKey(a) !== clubKey(pair[0]!)) : -1;
+          pair[1] = remaining.splice(different >= 0 ? different : 0, 1)[0];
+        }
+        for (const [blue, green] of halfPairs) {
+          pairs.push(autoAssignColors && pairs.length % 2 ? [green, blue] : [blue, green]);
+        }
+      }
+    } else {
+      const remaining = [...shuffled];
+      // Spread BYEs so there is never an empty-versus-empty match.
+      for (let i = 0; i < size / 2; i++) {
+        const blue = remaining.shift()!;
+        let green: Athlete | null = null;
+        if (i >= byes) {
+          const different = separateClubs ? remaining.findIndex(a => clubKey(a) !== clubKey(blue)) : 0;
+          green = remaining.splice(Math.max(0, different), 1)[0];
+        }
+        pairs.push([blue, green]);
+      }
     }
     const roundName = (n: number) => n === 1 ? 'Final' : n === 2 ? 'Semi-Final' : n === 4 ? 'Quarter-Final' : `Round of ${n * 2}`;
     let previous = pairs.map(([blue, green]) => make(roundName(pairs.length), blue, green));

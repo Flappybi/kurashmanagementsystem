@@ -17,7 +17,7 @@ for (const count of [6, 7, 8, 9, 16]) test(`${count} athletes award two semifina
   assert.equal(new Set([medals.gold.id, medals.silver.id, medals.bronze.id, medals.bronze2.id]).size, 4);
   assert.equal(done.matches.filter(m => !m.isBye).length, count - 1);
 });
-for (const count of [2, 3, 4, 5]) test(`${count} round-robin athletes meet once in non-overlapping rounds and receive available medals`, () => {
+for (const count of [3, 4, 5]) test(`${count} round-robin athletes meet once in non-overlapping rounds and receive available medals`, () => {
   const d = engine.generateDrawing('event', 'cat', athletes(count), true, true, 2);
   assert.equal(d.matches.length, count * (count - 1) / 2);
   assert.equal(new Set(d.matches.map(m => [m.blue.id, m.green.id].sort().join(':'))).size, d.matches.length);
@@ -53,10 +53,22 @@ function complete(drawing) {
 }
 test('two athletes play one match and medals remain empty until complete', () => {
   const d = draw(2);
+  assert.equal(d.system, 'elimination');
   assert.equal(d.matches.length, 1);
+  assert.equal(d.matches[0].round, 'Final');
   assert.equal(engine.getCategoryWinners(d).gold, null);
   const done = complete(d);
   assert.equal(engine.getCategoryWinners(done).gold.id, done.matches[0].blue.id);
+});
+test('same-club athletes are distributed between the top and bottom bracket halves', () => {
+  const roster = athletes(8).map(a => ({ ...a, club: `Club ${Number(a.id.slice(1)) % 4}` }));
+  const d = engine.generateDrawing('event', 'cat', roster, true, true);
+  const opening = d.matches.filter(m => !m.sourceMatchIds);
+  for (const club of new Set(roster.map(a => a.club))) {
+    const clubMatches = opening.flatMap((m, i) => [m.blue, m.green].some(a => a?.club === club) ? [i] : []);
+    assert.equal(clubMatches.length, 2);
+    assert.notEqual(clubMatches[0] < opening.length / 2, clubMatches[1] < opening.length / 2);
+  }
 });
 for (const count of [6, 8]) test(`${count} athletes advance to the final with every athlete represented once`, () => {
   const d = draw(count);

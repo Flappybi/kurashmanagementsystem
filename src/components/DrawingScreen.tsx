@@ -126,13 +126,13 @@ export function DrawingScreen({ eventId, category, onNavigate }: DrawingScreenPr
             <div>
               <span className="text-gray-700">System: </span>
               <span className="text-blue-600">
-                {(drawing?.system ?? (athleteCount < 6 ? 'round-robin' : 'elimination')) === 'round-robin' ? 'Round Robin' : 'Single Elimination'}
+                {(drawing?.system ?? (athleteCount === 2 || athleteCount >= 6 ? 'elimination' : 'round-robin')) === 'round-robin' ? 'Round Robin' : 'Single Elimination'}
               </span>
             </div>
           </div>
         </div>
 
-        <p className="mb-6 text-gray-600">2–5 atlet: round robin. 6 atlet ke atas: kalah langsung gugur. Dua atlet yang kalah di semifinal mendapat perunggu tanpa laga tambahan. Round robin: peringkat 3 dan 4 mendapat perunggu jika tersedia.</p>
+        <p className="mb-6 text-gray-600">2 atlet: langsung final. 3–5 atlet: round robin. 6 atlet ke atas: kalah langsung gugur. Jika pemisahan klub aktif, atlet dari klub yang sama ditempatkan di sisi bagan atas dan bawah agar sebisa mungkin baru bertemu di final. Dua atlet yang kalah di semifinal mendapat perunggu tanpa laga tambahan. Round robin: peringkat 3 dan 4 mendapat perunggu jika tersedia.</p>
 
         {!drawing && (
           <div className="mb-8 p-6 border border-gray-200 rounded-lg print:hidden">
