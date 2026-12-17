@@ -1,22 +1,15 @@
-import { createContext, ReactNode, useContext, useEffect, useRef, useState } from 'react';
-import { get, onValue, ref, runTransaction, set } from 'firebase/database';
+import { ReactNode, useEffect, useRef, useState } from 'react';
+import { get, onValue, ref, runTransaction, set, update } from 'firebase/database';
 import { db } from '../firebase';
 import { useTournament } from './TournamentContext';
 import { ScoreboardManager } from '../lib/scoreboardManager';
 import { isLiveMatchSession } from '../lib/scoreboardProtocol';
 import type { LiveMatchSession } from '../lib/scoreboardProtocol';
+import { SyncContextStore } from './ScoreboardSyncContextBase';
+export { useScoreboardSync } from './ScoreboardSyncContextBase';
 
 const keyOf = (eventId: string, tatami: number) => `${eventId}:${tatami}`;
 const pathOf = (eventId: string, tatami: number) => `liveMatches/${eventId}/${tatami}`;
-interface SyncContext {
-  connected: boolean; syncEnabled: boolean; error: string; notice: string;
-  activeSessions: Record<string, LiveMatchSession | null>;
-  legacySessions: Record<string, boolean>;
-  prepare(matchId: string, replaceLegacy?: boolean): Promise<void>; retry(): Promise<void>; setSyncEnabled(value: boolean): void;
-}
-const Context = createContext<SyncContext | null>(null);
-export const useScoreboardSync = () => useContext(Context);
-
 export function ScoreboardSyncProvider({ children }: { children: ReactNode }) {
   const tournament = useTournament();
   const latest = useRef(tournament); latest.current = tournament;
@@ -107,10 +100,27 @@ export function ScoreboardSyncProvider({ children }: { children: ReactNode }) {
     setError('');
     await getManager(drawing.eventId, match.tatami ?? 1).prepare(matchId);
   };
-  return <Context.Provider value={{ connected, syncEnabled, error, notice, activeSessions, legacySessions, prepare, retry: reconcile, setSyncEnabled }}>
+  const deleteEventData = async (eventId: string, sessionIds: string[]) => {
+    if (!connected) throw new Error('Firebase belum terhubung. Event belum dihapus; sambungkan internet lalu coba lagi.');
+    const changes: Record<string, null> = {
+      [`publicSchedules/${eventId}`]: null,
+      [`liveMatches/${eventId}`]: null,
+    };
+    for (const id of new Set(sessionIds.filter(id => /^[A-Za-z0-9_-]{1,100}$/.test(id)))) {
+      changes[`matchResults/${id}`] = null;
+      changes[`matchAcknowledgements/${id}`] = null;
+    }
+    try {
+      await update(ref(db), changes);
+      for (const key of [...managers.current.keys()]) if (key.startsWith(`${eventId}:`)) managers.current.delete(key);
+    } catch (cause) {
+      throw new Error(cause instanceof Error ? `Data event gagal dihapus dari Firebase: ${cause.message}` : 'Data event gagal dihapus dari Firebase.');
+    }
+  };
+  return <SyncContextStore.Provider value={{ connected, syncEnabled, error, notice, activeSessions, legacySessions, deleteEventData, prepare, retry: reconcile, setSyncEnabled }}>
     {children}
     {error && <div role="alert" className="fixed bottom-4 left-4 right-4 z-50 border rounded-lg bg-red-50 text-red-800 p-3 print:hidden">
       {error} <button onClick={() => { void reconcile(); }} className="ml-3 underline">Coba sinkronkan lagi</button>
     </div>}
-  </Context.Provider>;
+  </SyncContextStore.Provider>;
 }

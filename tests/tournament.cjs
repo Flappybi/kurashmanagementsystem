@@ -533,28 +533,28 @@ test('deleting an event removes all its categories, athletes, results, and cache
   assert.deepEqual(JSON.parse(app.data.get('kurash_events')).map(e => e.id), ['other-event']);
   app.unmount();
 });
-test('home event deletion can be cancelled and deletion does not open the removed event', () => {
+test('home event deletion can be cancelled and deletion does not open the removed event', async () => {
   const { Home } = require('../src/components/Home.tsx'); let navigated = false; let message;
   const app = mount({ kurash_events: JSON.stringify([eventFixture]), kurash_athletes: JSON.stringify(athletes(2)), kurash_drawings: JSON.stringify([draw(2)]) }, React.createElement(Home, { onNavigate: () => { navigated = true; } }));
   global.window.confirm = text => { message = text; return false; };
-  act(() => textButton(app, 'Hapus event').props.onClick());
+  await act(async () => { await textButton(app, 'Hapus event').props.onClick(); });
   assert.equal(app.context.events.length, 1);
   assert.ok(message.includes('2 atlet') && message.includes('1 pertandingan'));
   global.window.confirm = () => true;
-  act(() => textButton(app, 'Hapus event').props.onClick());
+  await act(async () => { await textButton(app, 'Hapus event').props.onClick(); });
   assert.equal(app.context.events.length, 0);
   assert.equal(navigated, false);
   assert.equal(textButton(app, 'Hapus event'), undefined);
   app.unmount();
 });
-test('event deletion restores all data and stays visible if saving fails', () => {
+test('event deletion restores all data and stays visible if saving fails', async () => {
   const { Home } = require('../src/components/Home.tsx');
   const seed = { kurash_events: JSON.stringify([eventFixture]), kurash_athletes: JSON.stringify(athletes(2)), kurash_drawings: JSON.stringify([draw(2)]) };
   const app = mount(seed, React.createElement(Home, { onNavigate: () => {} }));
   const originalSet = global.localStorage.setItem; let failed = false;
   global.localStorage.setItem = (key, value) => { if (key === 'kurash_drawings' && !failed) { failed = true; throw new Error('Quota exceeded'); } originalSet(key, value); };
   global.window.confirm = () => true;
-  assert.doesNotThrow(() => act(() => textButton(app, 'Hapus event').props.onClick()));
+  await act(async () => { await textButton(app, 'Hapus event').props.onClick(); });
   for (const [key, value] of Object.entries(seed)) assert.equal(app.data.get(key), value);
   assert.equal(app.context.events.length, 1);
   assert.ok(textButton(app, 'Hapus event'));

@@ -1,4 +1,5 @@
 import { useTournament } from '../context/TournamentContext';
+import { useScoreboardSync } from '../context/ScoreboardSyncContextBase';
 import { useState } from 'react';
 import { PlusCircle, List, Trophy, Trash2 } from 'lucide-react';
 
@@ -7,8 +8,10 @@ interface HomeProps {
 }
 
 export function Home({ onNavigate }: HomeProps) {
-  const { events, getAthletesByEvent, getAllMatches, deleteEvent } = useTournament();
+  const { events, drawings, getAthletesByEvent, getAllMatches, deleteEvent } = useTournament();
+  const sync = useScoreboardSync();
   const [error, setError] = useState('');
+  const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
 
   const recentEvent = events.length > 0 ? events[events.length - 1] : null;
 
@@ -95,10 +98,17 @@ export function Home({ onNavigate }: HomeProps) {
                     <button aria-label={`Hapus event ${event.name}`} onClick={() => {
                       const athleteCount = getAthletesByEvent(event.id).length;
                       const matchCount = getAllMatches(event.id).length;
-                      if (!window.confirm(`Hapus event "${event.name}"? Seluruh kelas, ${athleteCount} atlet, dan ${matchCount} pertandingan beserta hasilnya akan dihapus permanen dari event ini.`)) return;
-                      try { deleteEvent(event.id); setError(''); }
-                      catch (e) { setError(e instanceof Error ? e.message : 'Event gagal dihapus.'); }
-                    }} className="flex items-center gap-2 px-3 py-2 border border-red-200 text-red-600 rounded-lg hover:bg-red-50"><Trash2 size={16} /> Hapus event</button>
+                      if (!window.confirm(`Hapus event "${event.name}"? Seluruh kelas, ${athleteCount} atlet, dan ${matchCount} pertandingan beserta hasilnya akan dihapus dari perangkat ini dan Firebase.`)) return;
+                      setDeletingEventId(event.id); setError('');
+                      return (async () => {
+                        try {
+                          const sessionIds = drawings.filter(d => d.eventId === event.id).flatMap(d => d.matches.map(m => m.scoreboardSession?.sessionId).filter((id): id is string => Boolean(id)));
+                          await sync?.deleteEventData(event.id, sessionIds);
+                          deleteEvent(event.id);
+                        } catch (e) { setError(e instanceof Error ? e.message : 'Event gagal dihapus.'); }
+                        finally { setDeletingEventId(null); }
+                      })();
+                    }} disabled={deletingEventId !== null} className="flex items-center gap-2 px-3 py-2 border border-red-200 text-red-600 rounded-lg hover:bg-red-50 disabled:opacity-50"><Trash2 size={16} /> {deletingEventId === event.id ? 'Menghapus…' : 'Hapus event'}</button>
                   </div>
                 </div>
               </div>
