@@ -4,6 +4,7 @@ import { db } from '../firebase';
 import { useTournament } from './TournamentContext';
 import { ScoreboardManager } from '../lib/scoreboardManager';
 import { isLiveMatchSession } from '../lib/scoreboardProtocol';
+import { getContestOrder } from '../lib/tournament';
 import type { LiveMatchSession } from '../lib/scoreboardProtocol';
 import { SyncContextStore } from './ScoreboardSyncContextBase';
 export { useScoreboardSync } from './ScoreboardSyncContextBase';
@@ -82,6 +83,63 @@ export function ScoreboardSyncProvider({ children }: { children: ReactNode }) {
     }, e => setError(e.message));
     return () => { offConnection(); offSessions(); };
   }, [eventSignature]);
+  // Publish the public contest order separately from live scoreboard sessions.
+  // Athlete portal visitors need the complete drawing before matches are started.
+  useEffect(() => {
+    if (!connected || tournament.storageBlocked) return;
+    const publishSchedules = async () => {
+      try {
+        for (const event of tournament.events) {
+          const ordered = getContestOrder(tournament.drawings.filter(d => d.eventId === event.id));
+          const perMat = new Map<number, number>();
+          const matches: Record<string, unknown> = {};
+          for (const match of ordered) {
+            const mat = match.tatami ?? 1;
+            const contestNumber = (perMat.get(mat) ?? 0) + 1;
+            perMat.set(mat, contestNumber);
+            const categoryAthlete = match.blue ?? match.green;
+            const categoryLabel = categoryAthlete
+              ? `${categoryAthlete.ageCategory} ${categoryAthlete.gender} ${categoryAthlete.weightClass} kg`
+              : match.category.replace(/-/g, ' ');
+            matches[match.id] = {
+              matchId: match.id,
+              matchNumber: contestNumber,
+              bracketNumber: match.matchNumber,
+              round: match.round,
+              category: match.category,
+              categoryLabel,
+              tatami: mat,
+              status: match.status,
+              blue: match.blue ? {
+                name: match.blue.name,
+                country: match.blue.country,
+                club: match.blue.club,
+                ageCategory: match.blue.ageCategory,
+                gender: match.blue.gender,
+                weightClass: match.blue.weightClass,
+              } : { name: 'Menunggu pemenang sebelumnya' },
+              green: match.green ? {
+                name: match.green.name,
+                country: match.green.country,
+                club: match.green.club,
+                ageCategory: match.green.ageCategory,
+                gender: match.green.gender,
+                weightClass: match.green.weightClass,
+              } : { name: 'Menunggu pemenang sebelumnya' },
+              updatedAt: Date.now(),
+            };
+          }
+          await set(ref(db, `publicSchedules/${event.id}`), {
+            eventId: event.id, name: event.name, location: event.location, date: event.date,
+            totalMats: event.tatamiCount, matches, updatedAt: Date.now(),
+          });
+        }
+      } catch (cause) {
+        setError(cause instanceof Error ? `Jadwal publik belum tersinkron: ${cause.message}` : 'Jadwal publik belum tersinkron.');
+      }
+    };
+    void publishSchedules();
+  }, [connected, tournament.storageBlocked, tournament.events, tournament.drawings]);
   const sessionKeys = tournament.drawings.flatMap(d => d.matches).filter(m => m.scoreboardPrepared)
     .map(m => m.scoreboardSession?.sessionId).filter((id): id is string => !!id).join(',');
   useEffect(() => {
