@@ -209,7 +209,9 @@ export function DrawingScreen({ eventId, category, onNavigate }: DrawingScreenPr
           <div className="space-y-2">
             {drawing.matches.filter(match => match.status === 'pending' && !match.isBye && match.blue && match.green).map(match => <div key={match.id} className="flex flex-wrap items-center gap-2 border-b last:border-0 py-2">
               <div className="mr-auto min-w-64 text-sm text-gray-700">
-                <div className="font-medium">{match.round} · {match.blue!.ageCategory} {match.blue!.gender} {match.blue!.weightClass} kg</div>
+                <div className="font-medium">{match.round}</div>
+                <div className="text-gray-600">Kategori: {match.blue!.ageCategory} {match.blue!.gender}</div>
+                <div className="text-gray-600">Kelas berat: {match.blue!.weightClass} kg</div>
                 <div className="text-gray-600">Biru: {match.blue!.name} · {match.blue!.club || 'Klub belum diisi'}</div>
                 <div className="text-gray-600">Hijau: {match.green!.name} · {match.green!.club || 'Klub belum diisi'}</div>
               </div>
