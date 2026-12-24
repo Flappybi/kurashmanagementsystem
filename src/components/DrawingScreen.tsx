@@ -208,7 +208,11 @@ export function DrawingScreen({ eventId, category, onNavigate }: DrawingScreenPr
           <p className="text-sm text-gray-600 mb-3">Pilih atlet pada laga yang belum dimulai. Lawannya akan dinyatakan menang.</p>
           <div className="space-y-2">
             {drawing.matches.filter(match => match.status === 'pending' && !match.isBye && match.blue && match.green).map(match => <div key={match.id} className="flex flex-wrap items-center gap-2 border-b last:border-0 py-2">
-              <span className="mr-auto text-sm text-gray-700">{match.round}: {match.blue!.name} vs {match.green!.name}</span>
+              <div className="mr-auto min-w-64 text-sm text-gray-700">
+                <div className="font-medium">{match.round} · {match.blue!.ageCategory} {match.blue!.gender} {match.blue!.weightClass} kg</div>
+                <div className="text-gray-600">Biru: {match.blue!.name} · {match.blue!.club || 'Klub belum diisi'}</div>
+                <div className="text-gray-600">Hijau: {match.green!.name} · {match.green!.club || 'Klub belum diisi'}</div>
+              </div>
               <button onClick={() => handleDisqualification(match, 'blue')} className="px-3 py-1.5 text-sm border border-red-300 text-red-700 rounded-lg">Diskualifikasi {match.blue!.name}</button>
               <button onClick={() => handleDisqualification(match, 'green')} className="px-3 py-1.5 text-sm border border-red-300 text-red-700 rounded-lg">Diskualifikasi {match.green!.name}</button>
             </div>)}
